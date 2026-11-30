@@ -1,3 +1,18 @@
+## 2.0.3 (2026-11-30)
+
+### 🩹 Fixes
+
+- The repository moved to `github.com/vivo-us/dianemo`. The packages' `repository`, `homepage` and `bugs` links, the NOTICE files and the READMEs point there. Nothing else changes; the package names stay `@dianemo/core` and `@dianemo/backend-redis`. ([#16](https://github.com/vivo-us/dianemo/pull/16))
+
+### 🧱 Updated Dependencies
+
+- Updated @dianemo/core to 2.1.2
+
+### ❤️ Thank You
+
+- Aaron Leman
+- Claude Opus 5.5
+
 ## 2.0.2 (2026-11-12)
 
 ### 🩹 Fixes
