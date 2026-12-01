@@ -1,43 +1,28 @@
-<p align="center">
-  <img src="assets/dianemo-banner.webp" alt="dianemo — distributed API rate limiter" width="720">
-</p>
+# dianemo
 
-<p align="center">
-  <strong>διανέμω</strong> — <em>to distribute, to apportion.</em><br>
-  One API rate limit, shared correctly across every process that draws on it.
-</p>
+![dianemo — distributed API rate limiter](assets/dianemo-banner.webp)
 
-A host for outbound HTTP clients that share a rate limit across processes.
+dianemo (**διανέμω**, Greek for _to distribute, to apportion_) is a TypeScript library that hosts
+outbound HTTP clients sharing one API rate limit across every process that spends it. Most rate
+limiters assume one process: run four replicas and each believes it owns the vendor's full budget,
+so you exhaust the limit at four times the rate you configured. dianemo coordinates through a shared
+backend, so N replicas draw from one budget. It is for Node services that call rate-limited vendor
+APIs from more than one process: shipping carriers, marketplaces, payment providers, AI APIs.
 
-Most rate limiters assume one process. Run four replicas behind a load balancer and each
-independently believes it owns the vendor's full budget, so you exhaust the limit at 4× the rate you
-configured. Dianemo coordinates through a shared backend, so N replicas draw from one budget.
+## Packages
 
-## What it does that a per-process limiter doesn't
+| Package                                            | Published | What it is                                                                                                   |
+| -------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
+| [`@dianemo/core`](packages/core)                   | npm       | The handler, the plugin system, and the in-memory backend. Depends only on `axios` and `@opentelemetry/api`. |
+| [`@dianemo/backend-redis`](packages/backend-redis) | npm       | Redis backend. Also covers Valkey, which is wire-compatible.                                                 |
 
-- **Shared token buckets.** One budget per credential, refilled lazily and drawn down by every
-  replica through the backend. Adding replicas doesn't multiply your request rate.
-- **Several limits per client.** A vendor publishing "20 a second and 50,000 a day" is one client
-  with two limits, and a request goes out only when every one admits it — claimed in one atomic
-  backend operation, so a decline never leaves the first budget spent.
-- **Rate-limit plans in templates.** A template can offer a closed menu of limits — one per
-  subscription tier — and each tenant picks one by key when its credentials are added.
-- **Priority queue with cost-weighted spending.** A request declares a `priority`, so a bulk backfill
-  at priority 1 is admitted behind interactive traffic at priority 5 instead of starving it, and a
-  `cost` for how many tokens it consumes. Ordering is by priority, then retry count, then arrival —
-  `cost` determines what a request spends, not where it sits in the queue.
-- **Freeze and thaw with single-flight probing.** When a vendor returns a hard limit, the client
-  freezes. Recovery is probed by exactly one request across the whole fleet, rather than every
-  replica retrying into a closed door.
-- **Per-credential isolation.** One tenant hitting their ceiling doesn't stall anyone else's traffic
-  through the same integration.
-- **Leader election.** One process drains each client's queue; the rest enqueue and await.
-- **Auth flows built in.** OAuth2 client-credentials with automatic refresh, static tokens and basic
-  auth, with credentials supplied separately from client definitions.
-- **OpenTelemetry spans** carrying `dianemo.cost`, `dianemo.priority` and `rate_limited` events when
-  `@opentelemetry/api` has a tracer provider registered. A no-op otherwise.
+The packages are versioned independently, so a fix to the Redis backend doesn't bump core.
+Integrations for FedEx, UPS, Shopify, Stripe, Amazon SP-API and others are published one package
+per vendor from [dianemo-plugins](https://github.com/vivo-us/dianemo-plugins), each carrying that
+vendor's rate-limit calibration and auth flow. Nothing waits on them: the quick start below needs
+only `@dianemo/core`.
 
-## Install
+## Getting started
 
 ```bash
 # One process, and it will stay one process.
@@ -47,17 +32,28 @@ npm install @dianemo/core
 npm install @dianemo/core @dianemo/backend-redis ioredis
 ```
 
-ESM only, Node 20+.
+ESM only, Node 22+.
 
-## Quick start
+### Quick start
 
 ```ts
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { once } from "node:events";
 import { Redis } from "ioredis";
 import RequestHandler, {
   buildClientName,
   type TokenCredentials,
 } from "@dianemo/core";
 import { redisBackend } from "@dianemo/backend-redis";
+
+// A stand-in for the vendor's API, so this example runs as it stands.
+const acme = createServer((_req, res) => {
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify([{ id: "order-1" }]));
+}).listen(0);
+await once(acme, "listening");
+const acmeUrl = `http://localhost:${(acme.address() as AddressInfo).port}`;
 
 // Template names are typed: declare each one with the credentials it takes.
 declare module "@dianemo/core" {
@@ -66,9 +62,10 @@ declare module "@dianemo/core" {
   }
 }
 
+const redis = new Redis(process.env.REDIS_URL!);
 const handler = new RequestHandler({
   key: process.env.REQUEST_HANDLER_KEY!, // 32+ characters; encrypts stored credentials
-  backend: redisBackend(new Redis(process.env.REDIS_URL!)),
+  backend: redisBackend(redis),
   logger: console, // optional; silent by default
 });
 
@@ -87,25 +84,57 @@ await handler.registerClientTemplate("acme", (creds) => [
 // Credentials arrive separately — from a vault, a database, or env.
 await handler.addTemplateClient("acme", {
   instanceId: "production",
-  baseUrl: "https://api.acme.example",
+  baseUrl: acmeUrl,
   token: process.env.ACME_API_TOKEN!,
 });
 
-const orders = await handler.handleRequest({
+const orders = await handler.handleRequest<{ id: string }[]>({
   clientName: "acme:_:production",
   requestName: "acme.orders.list",
   method: "GET",
   url: "/orders",
 });
+console.log(orders.data);
+
+// Drains the queue and closes the backend's own connection, not yours.
+await handler.stop();
+await redis.quit();
+acme.close();
 ```
 
-That client sends at most ten requests a second however many replicas run it. [Getting
-started](docs/getting-started.md) explains what each piece above is for.
+That client sends at most ten requests a second however many replicas run it. A local server stands
+in for the vendor so the example runs as it stands. [Getting started](docs/getting-started.md)
+explains what each piece is for.
 
-> **Plugins and 2.0.** The vendor plugins published from
-> [dianemo-plugins](https://github.com/vivo-us/dianemo-plugins) are all 1.x: they declare a peer of
-> `@dianemo/core ^1.0.0` and a rate-limit shape 2.0 refuses, so none of them works with core 2.0
-> yet. Until they are re-released, write the template yourself as above.
+### Choosing a backend
+
+The one decision worth getting right before anything else, because it is not a performance knob:
+
+```ts
+import { Redis } from "ioredis";
+import RequestHandler, { memoryBackend } from "@dianemo/core";
+import { redisBackend } from "@dianemo/backend-redis";
+
+const key = process.env.REQUEST_HANDLER_KEY!;
+const redis = new Redis(process.env.REDIS_URL!);
+
+const local = new RequestHandler({ key, backend: memoryBackend() }); // single process ONLY
+const shared = new RequestHandler({ key, backend: redisBackend(redis) }); // any number of processes
+
+await local.stop();
+await shared.stop();
+await redis.quit();
+```
+
+**`memoryBackend()` keeps the budget in local variables, so every process running it gets its own
+private copy of every rate limit.** Two processes configured for 100 requests a second will send
+200; four will send 400. Nothing in dianemo can detect this and the vendor will not warn you — the
+first signal is usually a 429 storm or a suspended key. The moment a second process exists, switch
+to a distributed backend.
+
+If you are unsure, use Redis. Being wrong in that direction costs one connection; being wrong in the
+other direction costs your API access. See [choosing a backend](docs/backends/README.md) for the
+full comparison.
 
 ### Shutdown
 
@@ -126,125 +155,69 @@ as it would have without dianemo. If your process listens for the signal too, wi
 when it resolves. A second signal while `stop()` is running is not caught, so without a listener of
 your own it ends the process at once.
 
+### Developing
 
-## Choosing a backend
+An npm-workspaces monorepo managed with Nx. You need Node 26 (`.nvmrc`) and, for the Redis-backed
+half of the tests, a Redis:
 
-The one decision worth getting right before anything else, because it is not a performance knob:
-
-```ts
-import RequestHandler, { memoryBackend } from "@dianemo/core";
-import { redisBackend } from "@dianemo/backend-redis";
-
-new RequestHandler({ key, backend: memoryBackend() }); // single process ONLY
-new RequestHandler({ key, backend: redisBackend(redis) }); // any number of processes
+```bash
+fnm use && npm ci
+docker run -d --rm -p 6379:6379 redis:7-alpine
+npm run build
+REDIS_URL=redis://localhost:6379 npx vitest run --typecheck
 ```
 
-**`memoryBackend()` keeps the budget in local variables, so every process running it gets its own
-private copy of every rate limit.** Two processes configured for 100 requests a second will send
-200; four will send 400. Nothing in dianemo can detect this and the vendor will not warn you — the
-first signal is usually a 429 storm or a suspended key. The moment a second process exists, switch
-to a distributed backend.
-
-If you are unsure, use Redis. Being wrong in that direction costs one connection; being wrong in the
-other direction costs your API access.
-
-See [choosing a backend](docs/backends/README.md) for the full comparison.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the checks to run before a pull request, version plans and
+publishing.
 
 ## Documentation
 
 The manual lives in [`docs/`](docs/README.md).
 
-- [Getting started](docs/getting-started.md) — a working setup, explained in the order the pieces matter
+- [Getting started](docs/getting-started.md) — a working setup, explained in the order the pieces
+  matter
 - [Concepts](docs/concepts.md) — sub-clients, grants, overrides, leader election, freeze/thaw
 - [Choosing a rate limit](docs/rate-limits/README.md) — the four strategies, side by side
-- [Several limits at once](docs/rate-limits/multiple-limits.md) — per-second *and* per-day, or a rate *and* a concurrency ceiling
+- [Several limits at once](docs/rate-limits/multiple-limits.md) — per-second _and_ per-day, or a
+  rate _and_ a concurrency ceiling
 - [Choosing a backend](docs/backends/README.md) — where shared state lives
 - [Writing a plugin](docs/writing-plugins.md) — packaging an integration
 - [Benchmarks](docs/benchmarks.md) — what each scenario measures, and the numbers
+- [Design notes](docs/design-notes.md) — for contributors: the two-backend contract and the
+  invariants behind it
 - [Roadmap](docs/roadmap.md) — what is planned, and why
 
-## Packages
+## Current state
 
-| Package                                            | What it is                                                                                     |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [`@dianemo/core`](packages/core)                   | The handler, the plugin system, and the in-memory backend. Depends only on `axios` and `@opentelemetry/api`. |
-| [`@dianemo/backend-redis`](packages/backend-redis) | Redis backend. Also covers Valkey, which is wire-compatible.                                   |
+dianemo has run in production since 2023, first as the outbound request layer inside a private ERP
+monorepo, where it carries over a million requests a day across 30+ integrations. This repository
+is the extracted form of that work; its history starts at 1.0.0.
 
-Integrations are published separately, one package per vendor, from
-[dianemo-plugins](https://github.com/vivo-us/dianemo-plugins) — FedEx, UPS, Shopify, Stripe, Amazon
-SP-API and others, each carrying that vendor's rate-limit calibration and auth flow. They release on
-their own schedule, and every one released so far targets core 1.x: none installs beside core 2.0
-until it is re-released. Nothing waits on them — the quick start above needs only `@dianemo/core`.
+Done and in use:
 
-## History
+- **Shared token buckets**, one budget per credential, drawn down by every replica through the
+  backend.
+- **Several limits per client** ("20 a second and 50,000 a day"), claimed in one atomic backend
+  operation, and **rate-limit plans** a template offers per subscription tier.
+- **All four rate-limit types**: `noLimit`, `requestLimit`, `concurrencyLimit`, `sharedLimit`.
+- **A priority queue with cost-weighted spending**: ordered by priority, then retry count, then
+  arrival.
+- **Usage-based limits**: a cost per limit, [settled](docs/rate-limits/settlement.md) against what
+  the response reports, and [streamed responses](docs/rate-limits/streaming.md) held and settled
+  until they end.
+- **Freeze and thaw with single-flight probing**: one request across the fleet probes recovery.
+- **Per-credential isolation**, sub-clients and grants, and **leader election** per client queue.
+- **Auth flows**: OAuth2 client credentials with refresh, static tokens and basic auth.
+- **OpenTelemetry spans** with `dianemo.cost`, `dianemo.priority` and `rate_limited` events.
+- **Backends**: memory (single process) and Redis or Valkey. DragonflyDB refuses some of the
+  backend's scripts by default.
 
-Dianemo has been running in production since 2023. It began as the outbound request layer inside a
-private ERP monorepo and grew as the products built on it did — every rate-limit type in the library
-exists because something needed it, not because the design felt incomplete without it.
+Not yet (see the [roadmap](docs/roadmap.md)):
 
-Today it carries **over a million requests a day across 30+ integrations**, with all four rate-limit
-types, sub-clients, grants, and freeze/thaw recovery in active use.
-
-The git history here reflects none of that. This repository is the extracted and sanitized form of
-that work: lifted out of the monorepo it grew up in, stripped of credentials and application
-coupling, and rebuilt as a standalone library with a pluggable backend. The history starts at v1.0.0
-because that is when it became something worth handing to someone else — not when it was written.
-
-## Development
-
-This is an npm-workspaces monorepo managed with Nx. Packages are versioned **independently**, so a
-fix to the Redis backend does not bump core.
-
-```
-packages/core            @dianemo/core            interface + memory backend
-packages/backend-redis   @dianemo/backend-redis   Redis/Valkey backend
-```
-
-```bash
-npm install
-npm run build          # nx run-many -t build
-npm test               # vitest, whole workspace
-npm run check          # typecheck every package against source
-npm run lint
-npm run format:fix
-```
-
-Releases use Nx version plans, the same idea as a changeset. Add one for any change to a published
-package:
-
-```bash
-npm run version-plan          # writes .nx/version-plans/<name>.md
-```
-
-Once a plan reaches master, CI opens a release PR that applies it, and merging that PR publishes to
-npm. [CONTRIBUTING.md](CONTRIBUTING.md#publishing) has the detail and the by-hand fallback.
-
-### Tests
-
-`test/conformance.test.ts` is the important one: **a single suite run against every backend**. Two
-backends that disagree about ordering, fairness or refill timing are two different products wearing
-one name, so the token bucket, fast-path admission, concurrency slots, queue ordering, freeze/thaw
-probing, locks and pub/sub are asserted identically against both. Adding a backend means making this
-suite pass — nothing less is sufficient — plus `test/clientTypes/multiLimit.test.ts` if it implements
-the optional multi-limit methods that clients declaring several limits need.
-[Implementing a backend](docs/backends/README.md#implementing-a-backend) lists what
-`@dianemo/core/backend` gives you to build one with.
-
-`test/handler.integration.test.ts` runs a whole handler end to end on each backend, asserting through
-the backend interface rather than poking at storage. `test/lifecycle.integration.test.ts` covers the
-real `start()`/`stop()` cycle against live Redis. Unit tests cover client naming, the error
-hierarchy, `tryHandleRequest` wrapping, and plugin composition.
-
-Type-level tests in `test/typeInference.test-d.ts` guard plugin inference. If `use()` ever degraded
-to returning `any`, the runtime tests would still pass while every consumer silently lost type
-safety, so that case is asserted explicitly.
-
-The memory backend runs everywhere with no setup. Redis-backed cases skip unless `REDIS_URL` is set:
-
-```bash
-docker run -d -p 6399:6379 redis:7-alpine
-REDIS_URL=redis://localhost:6399 npm test
-```
+- Syncing a budget from the vendor's rate-limit headers.
+- Fleet-wide aggregate metrics (quota headroom, queue depth, freeze frequency).
+- Wrapping a vendor's official SDK rather than writing a plugin.
+- Multi-region coordination.
 
 ## License
 

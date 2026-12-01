@@ -5,7 +5,7 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
-  # Started by create-release-pr.yml on the release branch: a PR opened with
+  # Started by create-version-pr.yml on the release branch: a PR opened with
   # the built-in token starts no workflows of its own.
   workflow_dispatch:
 
@@ -27,17 +27,20 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
+      - name: Check formatting
+        run: npm run format:check
       - name: Check import order
         run: npm run sort-imports:check
-      - name: Check formatting
-        run: npm run format
       - name: Lint
         run: npm run lint
       - name: Type check
         run: npm run check
+      - name: Check dependency licenses
+        run: npm run license:check
       - name: Build
         run: npm run build
 
@@ -62,9 +65,10 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
       - name: Swap in ioredis ${{ matrix.ioredis }}
         if: matrix.ioredis
         # Both manifests, not `npm install --no-save`: that leaves the backend
@@ -96,9 +100,10 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
       # Without REDIS_URL the Redis-backed cases skip. This guards the promise
       # that @dianemo/core is usable with no Redis anywhere in sight.
       - name: Test with no Redis at all
@@ -107,14 +112,35 @@ jobs:
   packaging:
     name: Packaging
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
-      - run: npm run build
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Check package contents, exports and dependencies
+        run: npm run pack:check
+      # The examples read their configuration from the environment, as a
+      # consumer's would; these values are placeholders.
+      - name: Check README examples
+        run: npm run readme:check
+        env:
+          REDIS_URL: redis://localhost:6379
+          REQUEST_HANDLER_KEY: readme-example-key-0123456789abcdef
+          ACME_API_TOKEN: readme-example-token
       # A `file:` install symlinks to the source tree and silently resolves the
       # workspace's devDependencies, so it cannot detect a missing dependency.
       # Only a packed tarball installed into a bare project can — which is how

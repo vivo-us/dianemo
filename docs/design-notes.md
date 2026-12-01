@@ -4,7 +4,7 @@ Implementation reasoning that spans more than one file — the things a new
 maintainer needs once, and that are too long to sit usefully in a comment.
 
 This is not the manual. [Concepts](concepts.md) explains the same system from a
-consumer's point of view; if you are trying to *use* dianemo, read that instead.
+consumer's point of view; if you are trying to _use_ dianemo, read that instead.
 Everything here is about why the internals are shaped the way they are, and each
 section exists because getting it wrong has already cost someone a day.
 
@@ -25,7 +25,7 @@ both ends of the subtraction must come from the same clock.**
 `scheduleDrainForFreeze` reads `frozenUntil` and `backend.now()` together for
 exactly this reason. Using a local `Date.now()` against a backend-written
 deadline makes the delay wrong by the host-to-Redis skew — and a backend running
-ahead fires the timer *early*, whereupon the pass finds the client still frozen,
+ahead fires the timer _early_, whereupon the pass finds the client still frozen,
 books nothing, and the queue sleeps until the health tick.
 
 **Lua scripts that decide fleet-wide state take `TIME` and never an argument.**
@@ -38,7 +38,7 @@ add it after the existing ones and leave `TIME` alone.
 `issuedAt` is the writing replica's `Date.now()`, and `expiresAt` is on the same
 wall clock — computed from it on a refresh, or supplied by the host seeding a
 grant — so the lifetime `expiresAt − issuedAt` is in one frame, and the renewal
-margin is derived from it. Expiry itself is compared against the *reading*
+margin is derived from it. Expiry itself is compared against the _reading_
 replica's `Date.now()` in `authenticate.ts` — local wall clock against another
 host's — and the skew between the two is absorbed by the renewal margin. Taking
 one end of the lifetime from `backend.now()` would inject skew into it instead,
@@ -47,7 +47,7 @@ and a host lagging by more than the token's lifetime makes it negative.
 **Arrival timestamps are approximate by construction**, and that is documented
 for consumers in [Concepts](concepts.md#cost-and-priority): the timestamp comes
 from whichever replica received the request, so drift between replicas reorders
-requests *within* a priority band. Priority ordering is unaffected, because the
+requests _within_ a priority band. Priority ordering is unaffected, because the
 bands are far wider than any plausible drift — see below.
 
 ## Queue score bands
@@ -134,7 +134,7 @@ handled at the read. So:
 
 `retries` and `timestamp` in `decodeRequest` and `toQueued` are the remaining
 `parseInt` reads. Both backends read them identically, so the two agree with each
-other; what they do not match is the Lua *score*, which uses `tonumber` — a stored
+other; what they do not match is the Lua _score_, which uses `tonumber` — a stored
 `"2.9"` reads as 2 and scores as 2.9. Harmless while nothing writes a fraction
 there, and worth routing through `parseStoredNumber` if either ever becomes
 non-integer.
@@ -143,7 +143,7 @@ The one exception, deliberate: `cost` is read with `parseFloat(...) || 1` in
 `decodeRequest` and `toQueued`, which maps a stored `"0"` to 1. A request may not
 legitimately cost 0 — `packages/core/src/request/index.ts` rejects anything below
 `Number.EPSILON` — so 0 there is corruption and the default is the safer answer.
-Both backends do this identically. `getQueueStats` does *not* share that reading:
+Both backends do this identically. `getQueueStats` does _not_ share that reading:
 it counts a stored `"0"` as 0 on both backends.
 
 Two further rules inside that:
@@ -153,7 +153,7 @@ Two further rules inside that:
   priority is silently ignored and the comparator stops being a total order.
 - **A read and a score treat `Infinity` differently, deliberately.** A score must
   accept whatever `tonumber` accepts, including `inf`, which both sides then
-  clamp into the top band. A *read* is serialised into the `requestReady` payload,
+  clamp into the top band. A _read_ is serialised into the `requestReady` payload,
   and `JSON.stringify(Infinity)` is `null`, so a corrupt `"Infinity"` would arrive
   at the owning replica as a null priority in a field typed `number`. Reads floor
   the non-finite to the default; scores keep it. `tonumber` reads every
@@ -186,7 +186,7 @@ Two mechanisms implement this, and they are easy to confuse:
   sub-client declaring its own `authentication` gets none: it owns its
   credentials, and its own sub-clients inherit it as their owner.
 - **`sharedLimit` is the deliberate exception.** It is constructed with its
-  *parent's* `name`, so its queue, bucket and freeze state resolve to the
+  _parent's_ `name`, so its queue, bucket and freeze state resolve to the
   parent's keys — that is the whole point of the type. But it is a peer with its
   own credentials, so it keys those on its own registered name. Two clients
   filing tokens under one key means whichever refreshes first wins and the other
@@ -195,7 +195,7 @@ Two mechanisms implement this, and they are easy to confuse:
 
 The general rule: **budget state follows the parent; credentials follow whoever
 owns them.** `usesGrantIsolation` reads from the budget owner for the same
-reason, and it turns on whether the owner *accessor exists* rather than whether
+reason, and it turns on whether the owner _accessor exists_ rather than whether
 it answered — `?? this.authData` cannot distinguish "this client owns its budget"
 from "the owner has no auth data", and falling back to the borrower's own config
 is exactly the disagreement the indirection removes.
@@ -240,8 +240,8 @@ another's build — past the validation registration gave them.
 
 They used to be one, and code that assumes they still are will look correct.
 
-- **`waitTime`** is how long *this request* sleeps before its next attempt.
-- **The freeze duration** is how long *the whole fleet* stops spending.
+- **`waitTime`** is how long _this request_ sleeps before its next attempt.
+- **The freeze duration** is how long _the whole fleet_ stops spending.
 
 They can legitimately disagree. `retryBackoffBaseTime: 0` is legal and means
 "retry this request immediately" — it says nothing about whether the fleet should
@@ -274,7 +274,7 @@ Consequences worth knowing before touching either:
   shortens one already standing. Everything that books a wake-up depends on this.
   A wake-up computed from a monotone deadline is either exact or early, and early
   self-corrects because the pass declines and re-books. A shrinking deadline would
-  make it *late* with nothing behind it.
+  make it _late_ with nothing behind it.
 
   It follows that nothing ends a freeze before its window lapses. A successful
   [thaw probe](#thaw-probes) deletes the freeze only once `frozenUntil` has
@@ -723,7 +723,7 @@ arrival order therefore mean something across every client on that budget.
 That is why a `sharedLimit` may not be combined with other limits. A client with
 budgets of its own cannot adopt the owner's namespace — its own bucket would land
 in the owner's keyspace, metering the owner against a limit it never declared — so
-it would need a second queue. Two queues on one balance stays *correct*, since
+it would need a second queue. Two queues on one balance stays _correct_, since
 `acquireMultiLimit` is atomic and the budget is never oversold, but nothing
 arbitrates between them: priority stops carrying across, and a queue of cheap work
 takes each token as it refills while a costly head next door never accumulates
@@ -766,7 +766,7 @@ script's point of view nothing went wrong.
 The mitigation is operational rather than in code: Redis must run
 `noeviction`, which is stated for users in
 [the Redis backend's operational notes](backends/redis.md#operational-notes).
-The alternative — reading absence as *unknown* and refusing admission until
+The alternative — reading absence as _unknown_ and refusing admission until
 state is proven — was rejected because it inverts the failure without removing
 it. Every genuinely-first request and every new client would wedge alongside
 every eviction, and nothing available at the point of the read distinguishes
@@ -815,7 +815,7 @@ core and is exported on `@dianemo/core/backend`, which the Redis backend imports
 by name rather than keeping a copy; see
 [implementing a backend](backends/README.md#implementing-a-backend).
 
-Where they legitimately differ is *how* atomicity is achieved, not whether it
+Where they legitimately differ is _how_ atomicity is achieved, not whether it
 holds:
 
 - Redis uses Lua scripts, because between a read and a write from process A,

@@ -5,7 +5,7 @@ the multi-limit work. Once built, the user-facing parts move into
 `docs/rate-limits/` and the invariants into `docs/design-notes.md`, and this
 file is deleted.
 
-Some vendors meter what a request *consumed*, not that it was made. AI APIs are
+Some vendors meter what a request _consumed_, not that it was made. AI APIs are
 the common case: Anthropic and OpenAI publish requests per minute alongside
 input and output tokens per minute, and the token count is not known until the
 response — sometimes not until the last event of a stream. Dianemo today
@@ -76,8 +76,8 @@ Backend: cost moves onto each `MultiLimitSpec` as `spec.cost`, replacing the one
 
 ## 2. Settlement
 
-*Implemented; the user-facing account is
-[settling a request](../rate-limits/settlement.md).*
+_Implemented; the user-facing account is
+[settling a request](../rate-limits/settlement.md)._
 
 ```ts
 handler.handleRequest({
@@ -115,7 +115,7 @@ already forgotten the claim: refill has since covered it, and applying the full
 difference now would charge the current window for usage the vendor has already
 aged out.
 
-What the bucket can tell us is how much refill it has *discarded* since the
+What the bucket can tell us is how much refill it has _discarded_ since the
 claim. Two counters on each bucket hash, maintained by every script that refills
 — `lazyRefill` and its memory twin, including the clamp when `maxTokens` shrinks:
 
@@ -133,14 +133,14 @@ written only for a request that can be settled: one that declares `settle` or
 and `slack = max(0, (overflow now − overflow at claim) − (forgiven now −
 forgiven at claim))`:
 
-| Case | Applied now |
-|---|---|
-| Debit (`delta > 0`) | `max(0, delta − slack)` |
-| Credit (`delta < 0`), `fills` unchanged since the claim, not frozen | the full credit, capped at `maxTokens` |
-| Credit, the bucket has filled since the claim | nothing |
-| Credit while frozen | nothing — as `refundTokens` already does |
-| `generation` or `epoch` changed since the claim, or no `epoch` | nothing |
-| No mark: expired, already settled, or claimed before this shipped | nothing, reported `settled: false` |
+| Case                                                                | Applied now                              |
+| ------------------------------------------------------------------- | ---------------------------------------- |
+| Debit (`delta > 0`)                                                 | `max(0, delta − slack)`                  |
+| Credit (`delta < 0`), `fills` unchanged since the claim, not frozen | the full credit, capped at `maxTokens`   |
+| Credit, the bucket has filled since the claim                       | nothing                                  |
+| Credit while frozen                                                 | nothing — as `refundTokens` already does |
+| `generation` or `epoch` changed since the claim, or no `epoch`      | nothing                                  |
+| No mark: expired, already settled, or claimed before this shipped   | nothing, reported `settled: false`       |
 
 **Debits are exact for one claim.** Had the debit been charged at claim time,
 every refill the bucket discarded since would have gone to paying it down
@@ -222,8 +222,8 @@ backend without `settleTokens`.
 
 ## 3. `retry-after`
 
-*Implemented; see
-[`retry-after` sets the minimum](../rate-limits/README.md#retry-after-sets-the-minimum).*
+_Implemented; see
+[`retry-after` sets the minimum](../rate-limits/README.md#retry-after-sets-the-minimum)._
 
 Nothing reads `retry-after` today. A 429's wait comes from `handleBackoff` —
 the retry multiplier times the shortest refill interval — and with several
@@ -237,8 +237,8 @@ benefits, not just AI ones.
 
 ## 4. `classifyError`
 
-*Implemented as `retryOptions.classifyError`; see
-[classifying failures](../rate-limits/README.md#classifying-failures).*
+_Implemented as `retryOptions.classifyError`; see
+[classifying failures](../rate-limits/README.md#classifying-failures)._
 
 Every 429 is retried and freezes the fleet. `retryHandler` cannot intervene,
 because it only runs for statuses dianemo does not classify, and
@@ -263,7 +263,7 @@ the freeze is still lengthened by repeated failures.
 
 ## 5. Header sync
 
-*Later release.* Recorded here because sections 2 and 6 fix the order it must
+_Later release._ Recorded here because sections 2 and 6 fix the order it must
 run in.
 
 Settlement corrects our own estimates. It cannot see anything else spending the
@@ -285,12 +285,12 @@ stays as it is.
 
 ## 6. Streaming
 
-*Implemented; see [streamed responses](../rate-limits/streaming.md). Two
+_Implemented; see [streamed responses](../rate-limits/streaming.md). Two
 departures from the sketch below: the headers settle the queue entry as well as
 the thaw probe, by a first `requestDone` announcement carrying
 `phase: "headers"`, and `settle` on a stream runs at the end rather than at the
 headers. The heartbeat refreshes claim marks through a second backend method,
-`touchClaimMark`.*
+`touchClaimMark`._
 
 `responseType: "stream"` already reaches axios, but dianemo publishes
 `requestDone` when the headers arrive. The slot is freed mid-generation,
@@ -300,10 +300,10 @@ settlement has no usage to read, and a long stream outlives both
 
 ### Two moments
 
-| Moment | What happens |
-|---|---|
-| **Headers** | Status classification as today: a 429 or 5xx retries or freezes before any body reaches the caller. Header sync runs. A thaw probe reports success here — the vendor accepted it, which is all thawing asks. |
-| **Stream end** | `requestDone` is published, the slot released, settlement run, in-flight decremented. The end is the first of: the stream finishing, erroring, being closed by the caller or an abort, or `streamTimeout`. |
+| Moment         | What happens                                                                                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Headers**    | Status classification as today: a 429 or 5xx retries or freezes before any body reaches the caller. Header sync runs. A thaw probe reports success here — the vendor accepted it, which is all thawing asks. |
+| **Stream end** | `requestDone` is published, the slot released, settlement run, in-flight decremented. The end is the first of: the stream finishing, erroring, being closed by the caller or an abort, or `streamTimeout`.   |
 
 A request is streamed when it sets `responseType: "stream"`; there is no
 separate flag. Dianemo wraps `response.data` in a `PassThrough`, which keeps

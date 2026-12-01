@@ -8,10 +8,29 @@ model has finished. A request reserves an estimate when it is admitted, and
 
 ```ts
 rateLimit: [
-  { name: "rpm",  type: "requestLimit", interval: 60_000, tokensToAdd: 1_000,   maxTokens: 1_000 },
-  { name: "itpm", type: "requestLimit", interval: 1_000,  tokensToAdd: 33_333,  maxTokens: 2_000_000 },
-  { name: "otpm", type: "requestLimit", interval: 1_000,  tokensToAdd: 6_667,   maxTokens: 400_000, maxDebt: 400_000 },
-]
+  {
+    name: "rpm",
+    type: "requestLimit",
+    interval: 60_000,
+    tokensToAdd: 1_000,
+    maxTokens: 1_000,
+  },
+  {
+    name: "itpm",
+    type: "requestLimit",
+    interval: 1_000,
+    tokensToAdd: 33_333,
+    maxTokens: 2_000_000,
+  },
+  {
+    name: "otpm",
+    type: "requestLimit",
+    interval: 1_000,
+    tokensToAdd: 6_667,
+    maxTokens: 400_000,
+    maxDebt: 400_000,
+  },
+];
 ```
 
 ```ts
@@ -25,7 +44,9 @@ await handler.handleRequest({
   settle: ({ response }) =>
     response && {
       rpm: 1,
-      itpm: response.data.usage.input_tokens + response.data.usage.cache_creation_input_tokens,
+      itpm:
+        response.data.usage.input_tokens +
+        response.data.usage.cache_creation_input_tokens,
       otpm: response.data.usage.output_tokens,
     },
 });

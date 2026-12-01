@@ -18,6 +18,10 @@ const handler = new RequestHandler({
   key: process.env.REQUEST_HANDLER_KEY!,
   backend: redisBackend(redis),
 });
+
+// stop() closes the backend's own connection; yours is yours to quit.
+await handler.stop();
+await redis.quit();
 ```
 
 ## Why this rather than the memory backend

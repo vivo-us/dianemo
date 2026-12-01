@@ -7,11 +7,11 @@ a vendor expresses its limit as _requests per unit of time_.
 rateLimit: [
   {
     type: "requestLimit",
-    interval: 1000,      // ms between refills
-    tokensToAdd: 100,    // tokens added each interval
-    maxTokens: 100,      // ceiling the bucket can hold
+    interval: 1000, // ms between refills
+    tokensToAdd: 100, // tokens added each interval
+    maxTokens: 100, // ceiling the bucket can hold
   },
-]
+];
 ```
 
 A request spends `cost` tokens (default 1). If the bucket cannot cover it, the
@@ -59,7 +59,9 @@ Setting `maxTokens` above `tokensToAdd` lets an idle client accumulate and then
 spend a burst:
 
 ```ts
-rateLimit: [{ type: "requestLimit", interval: 1000, tokensToAdd: 4, maxTokens: 8 }]
+rateLimit: [
+  { type: "requestLimit", interval: 1000, tokensToAdd: 4, maxTokens: 8 },
+];
 ```
 
 This client sustains 4/s but can spend 8 immediately after being idle. Use it
