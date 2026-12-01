@@ -1,6 +1,6 @@
 {
   "name": "@dianemo/backend-redis",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "description": "Redis backend for dianemo — one shared API budget across every process, for any deployment larger than one",
   "type": "module",
   "main": "./dist/index.js",
@@ -38,11 +38,11 @@
   "author": "VIVO",
   "license": "Apache-2.0",
   "peerDependencies": {
-    "@dianemo/core": "^2.1.2",
+    "@dianemo/core": "^2.2.0",
     "ioredis": "^5.4.0 || ^6.0.0"
   },
   "devDependencies": {
-    "@dianemo/core": "^2.1.2",
+    "@dianemo/core": "^2.2.0",
     "@types/node": "^25.9.2",
     "ioredis": "^6.0.0",
     "typescript": "^6.0.3"
