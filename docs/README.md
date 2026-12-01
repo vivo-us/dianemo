@@ -64,5 +64,5 @@ you want to package it.
 - [Roadmap](roadmap.md) — what is planned, and why
 - [Proposal: usage-based limits](proposals/usage-based-limits.md) — per-limit
   cost, settling against the response, and streaming
-- [Contributing](../CONTRIBUTING.md) — how to verify a change, and the bar for
-  comments and docs
+- [Contributing](../CONTRIBUTING.md) — setup, the checks to run before a pull
+  request, version plans and publishing
