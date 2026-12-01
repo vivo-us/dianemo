@@ -13,14 +13,13 @@
   },
   "files": [
     "dist",
-    "src",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
     "NOTICE"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "npm run clean && tsc -p tsconfig.build.json",
@@ -36,7 +35,7 @@
     "distributed",
     "token-bucket"
   ],
-  "author": "Aaron Leman",
+  "author": "VIVO",
   "license": "Apache-2.0",
   "peerDependencies": {
     "@dianemo/core": "^2.1.2",

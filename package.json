@@ -7,19 +7,24 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "nx run-many -t build",
-    "check": "tsc -p tsconfig.json --noEmit && tsc -p type-tests/tsconfig.json --noEmit",
+    "check": "nx run-many -t check && tsc -p tsconfig.json && tsc -p type-tests/tsconfig.json && tsc -p tsconfig.scripts.json",
     "lint": "eslint packages/*/src test",
-    "format": "prettier --check \"{packages/*/src,test,bench,scripts}/**/*.{ts,mjs}\"",
-    "format:fix": "prettier --write \"{packages/*/src,test,bench,scripts}/**/*.{ts,mjs}\"",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "sort-imports": "node scripts/sort-imports.ts packages test type-tests bench scripts",
+    "sort-imports:check": "node scripts/sort-imports.ts --check packages test type-tests bench scripts",
+    "license:check": "node scripts/check-licenses.ts",
+    "pack:check": "node scripts/check-pack.ts",
+    "readme:check": "node scripts/check-readme-examples.ts",
+    "test:unit": "vitest run",
+    "test:types": "vitest run --typecheck.only",
     "test": "vitest run",
     "test:watch": "vitest",
     "clean": "npm run clean --workspaces --if-present",
-    "sort-imports": "node scripts/sort-imports.mjs --dir packages && node scripts/sort-imports.mjs --dir test && node scripts/sort-imports.mjs --dir bench",
-    "sort-imports:check": "node scripts/sort-imports.mjs --check --dir packages && node scripts/sort-imports.mjs --check --dir test && node scripts/sort-imports.mjs --check --dir bench",
     "bench": "node bench/index.mjs",
     "release": "nx release --skip-publish",
     "release:publish": "nx release publish",
@@ -41,7 +46,7 @@
     "typescript-eslint": "^8.61.0",
     "vitest": "^3.2.4"
   },
-  "author": "Aaron Leman",
+  "author": "VIVO",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

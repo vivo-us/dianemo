@@ -1,7 +1,7 @@
 # `noLimit`
 
 ```ts
-rateLimit: [{ type: "noLimit" }]
+rateLimit: [{ type: "noLimit" }];
 ```
 
 This is also what a root client gets when it omits `rateLimit` altogether. A

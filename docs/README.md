@@ -33,8 +33,8 @@ that is easiest to configure.
 - [`requestLimit`](rate-limits/request-limit.md) — a token bucket, the common case
 - [`concurrencyLimit`](rate-limits/concurrency-limit.md) — N in flight at once
 - [`sharedLimit`](rate-limits/shared-limit.md) — several credentials, one budget
-- [Several limits at once](rate-limits/multiple-limits.md) — per-second *and*
-  per-day, or a rate *and* a concurrency ceiling
+- [Several limits at once](rate-limits/multiple-limits.md) — per-second _and_
+  per-day, or a rate _and_ a concurrency ceiling
 - [Settling against the response](rate-limits/settlement.md) — a cost known
   only afterwards, such as an AI API's tokens
 - [Streamed responses](rate-limits/streaming.md) — a slot held and a cost
@@ -54,9 +54,8 @@ library and it is not a performance knob.
 ## Integrations
 
 Ready-made plugins are published one package per vendor from
-[dianemo-plugins](https://github.com/vivo-us/dianemo-plugins). Every one
-released so far is a 1.x package that does not install beside core 2.0; until
-they are re-released, write the template yourself — see [getting
+[dianemo-plugins](https://github.com/vivo-us/dianemo-plugins), for core 2.x.
+For a vendor without one, write the template yourself — see [getting
 started](getting-started.md) — and [writing a plugin](writing-plugins.md) when
 you want to package it.
 

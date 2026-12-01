@@ -1,0 +1,4 @@
+{
+  "$comment": "Production dependencies allowed despite a license outside the allowlist. Each needs a maintainer's approval and a NOTICE entry.",
+  "packages": []
+}

@@ -192,7 +192,9 @@ keyed by sub-client path:
 ```ts
 await handler.addTemplateClient("acme", credentials, {
   rateLimitOverrides: {
-    "": [{ type: "requestLimit", interval: 1000, tokensToAdd: 50, maxTokens: 50 }],
+    "": [
+      { type: "requestLimit", interval: 1000, tokensToAdd: 50, maxTokens: 50 },
+    ],
     bulk: [
       {
         type: "requestLimit",

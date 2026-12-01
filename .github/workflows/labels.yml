@@ -1,0 +1,67 @@
+name: PR Labels
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  check-names:
+    name: Check branch name and PR title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the branch name and title (standards 2.3 and 2.4)
+        env:
+          BRANCH: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          failed=0
+
+          case "$BRANCH" in
+            release/* | dependabot/*)
+              echo "Branch '$BRANCH' was opened by automation; not checked." ;;
+            *)
+              if ! printf '%s' "$BRANCH" | grep -Eq '^(feature|bugfix|hotfix|chore)/([0-9]+-)?[a-z0-9]+(-[a-z0-9]+)*$'; then
+                echo "::error::Branch '$BRANCH' must be <feature|bugfix|hotfix|chore>/<lowercase-hyphenated-description>, e.g. feature/42-websocket-rooms."
+                failed=1
+              fi ;;
+          esac
+
+          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$'; then
+            echo "::error::PR title '$TITLE' must be a Conventional Commits header: <type>[(<scope>)][!]: <summary>, e.g. feat(projects): add per-organization websocket rooms. Types: feat, fix, perf, refactor, docs, test, build, ci, chore, revert. No trailing period."
+            failed=1
+          fi
+          if [ "${#TITLE}" -gt 72 ]; then
+            echo "::error::PR title is ${#TITLE} characters; keep it to 72 or fewer."
+            failed=1
+          fi
+
+          exit "$failed"
+
+  label:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Add label based on branch name
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          LABEL=""
+          case "$BRANCH" in
+            feature/*) LABEL="feature" ;;
+            bugfix/*)  LABEL="bugfix" ;;
+            hotfix/*)  LABEL="hotfix" ;;
+            chore/*)   LABEL="chore" ;;
+          esac
+
+          if [ -n "$LABEL" ]; then
+            # Create label if it doesn't exist
+            gh label create "$LABEL" --repo "${{ github.repository }}" 2>/dev/null || true
+            gh pr edit "$PR_NUMBER" --add-label "$LABEL" --repo "${{ github.repository }}"
+            echo "Added label '$LABEL' for branch '$BRANCH'"
+          else
+            echo "No matching label for branch '$BRANCH'"
+          fi

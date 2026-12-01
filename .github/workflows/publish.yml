@@ -26,7 +26,7 @@ jobs:
       merged: ${{ steps.pr.outputs.merged }}
     steps:
       # A release PR is one from a `chore/release-` branch of this repository:
-      # the one create-release-pr.yml opens, or one made by hand. A fork's
+      # the one create-version-pr.yml opens, or one made by hand. A fork's
       # branch of the same name does not count.
       - name: Find the PR this push merged
         id: pr
@@ -72,7 +72,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
           registry-url: https://registry.npmjs.org
 
@@ -98,14 +98,9 @@ jobs:
             else
               tag="$tag $name@$version"
             fi
-          done < <(node scripts/release-versions.mjs)
+          done < <(node scripts/release-versions.ts)
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
-      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
-      - name: Update npm
-        if: steps.pending.outputs.publish != ''
-        run: npm install -g npm@11
 
       # Both builds are tsc alone, and skipping install scripts keeps
       # dependency code from running in a job that can publish.
