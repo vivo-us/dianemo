@@ -31,10 +31,10 @@ backpressure, so the vendor's stream is read only as fast as the caller reads.
 
 ## The two moments
 
-| Moment | What happens |
-| --- | --- |
+| Moment      | What happens                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Headers** | The status decides as for any request: a 429 or a 5xx retries or freezes before the caller sees a body. The queue entry is settled, and a [thaw probe](../concepts.md#freeze-and-thaw) counts as a success — the vendor accepted it, which is all thawing asks, and a probe that held its claim for a half-hour generation would hold the whole fleet's recovery with it. `responseInterceptor` and `rateLimitChange` run. |
-| **End** | The attempt is settled, its slot released and its count in flight dropped. |
+| **End**     | The attempt is settled, its slot released and its count in flight dropped.                                                                                                                                                                                                                                                                                                                                                 |
 
 The end is the first of:
 
@@ -86,7 +86,9 @@ const anthropicUsage = (): StreamObserver => {
       const events = buffered.split("\n\n");
       buffered = events.pop() ?? "";
       for (const event of events) {
-        const data = event.split("\n").find((line) => line.startsWith("data: "));
+        const data = event
+          .split("\n")
+          .find((line) => line.startsWith("data: "));
         if (!data) continue;
         const message = JSON.parse(data.slice(6));
         if (message.type === "message_start") {
@@ -127,7 +129,11 @@ test of your own observer, rather than repeating the check.
 **The caller**, when it parsed the usage itself:
 
 ```ts
-await response.dianemo.settle({ rpm: 1, itpm: inputTokens, otpm: outputTokens });
+await response.dianemo.settle({
+  rpm: 1,
+  itpm: inputTokens,
+  otpm: outputTokens,
+});
 ```
 
 It may run before the stream ends or after it. If a request declares

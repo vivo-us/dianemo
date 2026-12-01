@@ -2,7 +2,7 @@
 
 `rateLimit` is always a list, and a request is sent only when **every** limit in
 it can take the request. Most clients have one; many vendors publish more than
-one at once — 20 requests a second *and* 50,000 a day, or 10 a second *and* no
+one at once — 20 requests a second _and_ 50,000 a day, or 10 a second _and_ no
 more than 3 in flight — and those go side by side in the same list.
 
 ```ts
@@ -18,7 +18,9 @@ more than 3 in flight — and those go side by side in the same list.
 One limit is the same list with one entry, and needs no name:
 
 ```ts
-rateLimit: [{ type: "requestLimit", interval: 1000, tokensToAdd: 100, maxTokens: 100 }]
+rateLimit: [
+  { type: "requestLimit", interval: 1000, tokensToAdd: 100, maxTokens: 100 },
+];
 ```
 
 ## Names
@@ -72,7 +74,7 @@ list.
 > `requestLimit` default removes the cap on the first start after the upgrade.
 > Only an override swapping a `sharedLimit` for budgets of its own, or the
 > reverse, is still skipped. 1.x logged each record it skipped as `has type "…"
-> but template default is "…" — skipping override`; find those tenants in your
+but template default is "…" — skipping override`; find those tenants in your
 > logs and re-add them with the limits you mean before upgrading. Overrides
 > passed to `addTemplateClient` from now on must be lists, and are refused
 > before anything is stored if they are not.
@@ -87,16 +89,22 @@ Any combination of `requestLimit`, `concurrencyLimit` and `noLimit`:
 | `concurrencyLimit` | a slot ledger of its own                     |
 | `noLimit`          | nothing — legal, and useful as a placeholder |
 
-[`sharedLimit`](shared-limit.md) is the exception: it may be the *only* limit a
+[`sharedLimit`](shared-limit.md) is the exception: it may be the _only_ limit a
 client declares. See below.
 
 Mixing a rate with a concurrency ceiling is the common second case:
 
 ```ts
 rateLimit: [
-  { name: "per_second", type: "requestLimit", interval: 1000, tokensToAdd: 10, maxTokens: 10 },
+  {
+    name: "per_second",
+    type: "requestLimit",
+    interval: 1000,
+    tokensToAdd: 10,
+    maxTokens: 10,
+  },
   { name: "in_flight", type: "concurrencyLimit", maxConcurrency: 3 },
-]
+];
 ```
 
 ## All or nothing
@@ -149,7 +157,7 @@ Only `requestLimit`s are counted: a `noLimit` placeholder or a `concurrencyLimit
 beside the one bucket leaves no doubt which bucket it was.
 
 A client with several `requestLimit`s does not, and this is deliberate. The response does
-not say *which* limit was breached, and zeroing a per-day bucket over a
+not say _which_ limit was breached, and zeroing a per-day bucket over a
 per-second breach would stand the client down until tomorrow. The freeze window
 is the stand-down instead: floored at the **shortest** refill interval in the
 list — the soonest anything here can hand out a token at all — and lengthened by
@@ -169,13 +177,19 @@ A client that borrows another's budget declares `sharedLimit` and nothing else.
 Combining it with limits of its own is a configuration error.
 
 ```ts
-rateLimit: [{ type: "sharedLimit", clientName: "acme:_:production" }]   // ✓
-rateLimit: [{ name: "contract", type: "sharedLimit", clientName: "…" }] // ✓ same client
+rateLimit: [{ type: "sharedLimit", clientName: "acme:_:production" }]; // ✓
+rateLimit: [{ name: "contract", type: "sharedLimit", clientName: "…" }]; // ✓ same client
 
 rateLimit: [
-  { name: "per_second", type: "requestLimit", interval: 1000, tokensToAdd: 5, maxTokens: 5 },
-  { name: "contract", type: "sharedLimit", clientName: "acme:_:production" },  // ✗ refused
-]
+  {
+    name: "per_second",
+    type: "requestLimit",
+    interval: 1000,
+    tokensToAdd: 5,
+    maxTokens: 5,
+  },
+  { name: "contract", type: "sharedLimit", clientName: "acme:_:production" }, // ✗ refused
+];
 ```
 
 The reason is the queue. A `sharedLimit` client is constructed with the owner's
@@ -186,7 +200,7 @@ every client sharing it.
 
 A client that also had budgets of its own could not adopt the owner's namespace —
 its own bucket would land inside the owner's keyspace — so it would need a second
-queue. Two queues on one balance is still *safe*, because the claim is atomic and
+queue. Two queues on one balance is still _safe_, because the claim is atomic and
 the budget is never oversold, but nothing arbitrates ordering between them:
 priority stops carrying across, and a queue of cheap work can take each token as
 it refills while a costly head next door never accumulates enough. Rather than
@@ -255,9 +269,23 @@ day without traffic.
 
 ```ts
 [
-  { name: "per_second", type: "requestLimit", interval: 1000, tokensToAdd: 20, maxTokens: 20, tokens: 17 },
-  { name: "per_day", type: "requestLimit", interval: 86400000, tokensToAdd: 50000, maxTokens: 50000, tokens: 49873 },
-]
+  {
+    name: "per_second",
+    type: "requestLimit",
+    interval: 1000,
+    tokensToAdd: 20,
+    maxTokens: 20,
+    tokens: 17,
+  },
+  {
+    name: "per_day",
+    type: "requestLimit",
+    interval: 86400000,
+    tokensToAdd: 50000,
+    maxTokens: 50000,
+    tokens: 49873,
+  },
+];
 ```
 
 A client declaring one limit reports a list of one, named `default`. A consumer
