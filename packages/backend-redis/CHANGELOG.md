@@ -1,3 +1,18 @@
+## 2.1.0 (2026-12-01)
+
+### 🚀 Features
+
+- Both packages now require Node 22 or later (`engines.node` was `>=20`); Node 20 reached its end of life in April 2026. The copyright holder in `NOTICE` and the `author` field are now VIVO, and the published tarball no longer includes the TypeScript sources under `src/`: it ships the compiled `dist/`, its type declarations, and the README, LICENSE and NOTICE. No API changed. ([#19](https://github.com/vivo-us/dianemo/pull/19), [#18](https://github.com/vivo-us/dianemo/issues/18), [#14](https://github.com/vivo-us/dianemo/issues/14))
+
+### 🧱 Updated Dependencies
+
+- Updated @dianemo/core to 2.2.0
+
+### ❤️ Thank You
+
+- Aaron Leman
+- Claude Opus 5.5
+
 ## 2.0.3 (2026-11-30)
 
 ### 🩹 Fixes
