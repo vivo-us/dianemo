@@ -41,7 +41,12 @@ export default definePlugin({
   createRequests: ({ tryHandleRequest }) => ({
     cancelShipment: (clientName: string, id: string) =>
       tryHandleRequest(
-        { clientName, requestName: "acme.shipping.cancel", method: "PUT", url: `/ship/v1/shipments/cancel/${id}` },
+        {
+          clientName,
+          requestName: "acme.shipping.cancel",
+          method: "PUT",
+          url: `/ship/v1/shipments/cancel/${id}`,
+        },
         "ACM_0001",
         "Failed to cancel shipment"
       ),
@@ -64,12 +69,10 @@ npm install @dianemo/plugin-kit
 ```
 
 `plugin-kit` ships from the plugins repo rather than this one, so its releases
-trail core's. `@dianemo/plugin-kit@1.0.0` declares a peer range of
-`@dianemo/core ^1.0.0`, so it will not install beside core 2.0 until a
-plugin-kit release widens that range, and the vendor plugins built on it are
-1.x as well, none of them working with core 2.0 yet. The `definePlugin` form
-above is in `@dianemo/core` and always available, so reach for it if the
-install fails — the two differ only in how `tryHandleRequest` arrives.
+trail core's: `@dianemo/plugin-kit` 2.x declares a peer of
+`@dianemo/core ^2.0.0`. The `definePlugin` form above is in `@dianemo/core` and
+always available, so reach for it if a plugin-kit release lags a new core
+major — the two differ only in how `tryHandleRequest` arrives.
 
 This is what the published
 [dianemo-plugins](https://github.com/vivo-us/dianemo-plugins) catalogue uses,
@@ -206,8 +209,20 @@ await handler.registerClientTemplate(
     rateLimitOptions: {
       free: FREE_TIER,
       pro: [
-        { name: "per_second", type: "requestLimit", interval: 1000, tokensToAdd: 20, maxTokens: 20 },
-        { name: "per_day", type: "requestLimit", interval: 86_400_000, tokensToAdd: 50_000, maxTokens: 50_000 },
+        {
+          name: "per_second",
+          type: "requestLimit",
+          interval: 1000,
+          tokensToAdd: 20,
+          maxTokens: 20,
+        },
+        {
+          name: "per_day",
+          type: "requestLimit",
+          interval: 86_400_000,
+          tokensToAdd: 50_000,
+          maxTokens: 50_000,
+        },
       ],
     },
     defaultRateLimitOption: "free",
@@ -223,7 +238,7 @@ await handler.addTemplateClient("acme", credentials, {
 });
 ```
 
-What this does *not* let a caller do is supply a limit of their own. The options
+What this does _not_ let a caller do is supply a limit of their own. The options
 are the plugin author's constants, named by keys; a key the template does not
 declare is refused at `addTemplateClient`, and so is any key at all for a
 template that declares no options. That refusal is at the boundary rather than at
@@ -294,14 +309,40 @@ await handler.registerClientTemplate(
   {
     rateLimitOptions: {
       standard: {
-        "": [{ type: "requestLimit", interval: 1000, tokensToAdd: 1, maxTokens: 1 }],
-        orders: [{ type: "requestLimit", interval: 1000, tokensToAdd: 6, maxTokens: 6 }],
+        "": [
+          {
+            type: "requestLimit",
+            interval: 1000,
+            tokensToAdd: 1,
+            maxTokens: 1,
+          },
+        ],
+        orders: [
+          {
+            type: "requestLimit",
+            interval: 1000,
+            tokensToAdd: 6,
+            maxTokens: 6,
+          },
+        ],
         reports: [
-          { name: "per_second", type: "requestLimit", interval: 1000, tokensToAdd: 2, maxTokens: 2 },
-          { name: "per_day", type: "requestLimit", interval: 86_400_000, tokensToAdd: 500, maxTokens: 500 },
+          {
+            name: "per_second",
+            type: "requestLimit",
+            interval: 1000,
+            tokensToAdd: 2,
+            maxTokens: 2,
+          },
+          {
+            name: "per_day",
+            type: "requestLimit",
+            interval: 86_400_000,
+            tokensToAdd: 500,
+            maxTokens: 500,
+          },
         ],
       },
-      premium: { /* the same paths, larger budgets */ },
+      premium: {/* the same paths, larger budgets */},
     },
     defaultRateLimitOption: "standard",
   }
@@ -319,7 +360,7 @@ await handler.registerClientTemplate(
   map and `ctx.rateLimit` its `""` entry, for a builder that wants to decide
   whether a sub-client should exist at all. Each build gets its own copy, so a
   builder adjusting it for one tenant changes nothing for the others.
-  `ctx.rateLimitOption` is there for everything a tier changes that is *not* a
+  `ctx.rateLimitOption` is there for everything a tier changes that is _not_ a
   rate limit — a different base URL for enterprise, an endpoint an entry tier
   does not get.
 
@@ -384,7 +425,12 @@ cache — a session cookie one replica logs in for and the rest reuse, a payment
 token with a server-side TTL:
 
 ```ts
-import { acquireLock, backend, pluginKey, releaseLock } from "@dianemo/plugin-kit";
+import {
+  acquireLock,
+  backend,
+  pluginKey,
+  releaseLock,
+} from "@dianemo/plugin-kit";
 
 const key = pluginKey("acme", "token", clientName);
 await backend().set(key, token, ttlSeconds);

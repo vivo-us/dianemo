@@ -1,65 +1,75 @@
-# dianemo
+# CLAUDE.md
 
-A host for outbound HTTP clients that share a rate limit across processes. `packages/core` holds
-the handler, clients and the in-memory backend; `packages/backend-redis` holds the Redis one.
-Both backends implement `DianemoBackend` and must stay semantically identical.
+Guidance for Claude Code when working in this repository.
 
-## Skills
+## Project overview
 
-Three skills in `.claude/skills/` carry the detail this file only summarises. Load the one
-that fits rather than working from memory:
+**dianemo** is a TypeScript library that hosts outbound HTTP clients sharing one API rate limit
+across every process that spends it. It publishes two packages to npm, versioned independently:
+`@dianemo/core` (the handler, clients, plugin system, backend contract and in-memory backend) and
+`@dianemo/backend-redis` (the Redis backend). Vendor integrations are published separately from
+[dianemo-plugins](https://github.com/vivo-us/dianemo-plugins). Read [README.md](README.md) first;
+its _Current state_ section lists what is done and what is not.
 
-- **`typescript-conventions`** — declaration style, file size, the twin rule between the two
-  backends, error classes and their `code` strings, where shared code lives.
-- **`pre-commit-checks`** — the full command sequence, what each command does *not* cover,
-  and the two ways a green local run differs from CI.
-- **`pull-requests`** — title format, branch naming, the body shape this repo uses, the
-  version plan CI demands, and why a PR body is never hard-wrapped and stays under 5,000
-  characters.
+## Layout
 
-## Comments — read `CONTRIBUTING.md` before adding one
+| Path                          | Holds                                                                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/core/src/`          | `index.ts` (`RequestHandler`, the public entry), `client/`, `request/`, `utils/`, `errors.ts`, `plugin.ts`                                             |
+| `packages/core/src/backend/`  | The `DianemoBackend` contract (`types.ts`), the memory backend, and the helpers both backends share, exported as `@dianemo/core/backend`               |
+| `packages/backend-redis/src/` | The Redis backend: `index.ts`, then `ops/` and `lua/`, one file per backend section                                                                    |
+| `test/`                       | The Vitest suite for both packages; `conformance.test.ts` runs against every backend                                                                   |
+| `type-tests/`                 | Type-level tests compiled by `npm run check`                                                                                                           |
+| `bench/`                      | Benchmark scenarios (`npm run bench`, [docs/benchmarks.md](docs/benchmarks.md))                                                                        |
+| `docs/`                       | The manual; `design-notes.md` holds maintainer reasoning, `proposals/` the design proposals                                                            |
+| `assets/`                     | The README banner and logo                                                                                                                             |
+| `scripts/`                    | `sort-imports.ts`, `check-licenses.ts`, `check-pack.ts`, `check-readme-examples.ts`, `release-versions.ts` (shared; change them in the standards repo) |
+| `.github/workflows/`          | CI, version-plan check, version-bump PR, publish, PR labels                                                                                            |
+| `.nx/version-plans/`          | Pending version plans                                                                                                                                  |
 
-`CONTRIBUTING.md` has the full criteria with examples. The short version:
+## Key conventions
 
-**A comment earns its place by carrying a fact that is not in the code, not in the types, not in
-the test names, and not in `docs/`.**
+- This repository follows the
+  [VIVO coding standards](https://github.com/vivo-us/vivo-coding-standards).
+- ESM only, TypeScript strict, `.js` extensions on relative imports.
+- Imports sorted by length (`npm run sort-imports`); Prettier; `import type` for types; no `any`.
+- `engines.node` is a minimum (`>=22`), so don't use APIs newer than Node 22.
+- Every change to a published package needs a version plan; breaking changes are `major`.
+- Comments follow the `comments` skill, including its dianemo section.
+- **The two backends must stay semantically identical.** A change to what a backend operation
+  means changes both, and `test/conformance.test.ts`, run with Redis, proves it. Both
+  implementations repeat `DianemoBackend`'s section order (store, locks, pub/sub, admission, token
+  bucket, several budgets, concurrency, queue, freeze/thaw, instances, lifecycle). Put a new
+  operation in the matching section of each. The argument is in
+  [docs/design-notes.md](docs/design-notes.md#two-backends-one-contract).
+- Arithmetic both backends need lives once in `core/src/backend/` and is exported on
+  `@dianemo/core/backend`, never from the root `index.ts`, which is the host's API.
+- **An error's `code` string is public API.** Hosts duck-type on `statusCode` and `code`, so a
+  renamed code is a breaking change. Codes are `snake_case`, one per distinct failure. Errors about
+  the handler's own state extend `RequestHandlerError`.
+- A change to the Redis key layout is a rolling-deploy hazard: replicas metering different keys
+  can send at up to twice the agreed rate. Say so in the version plan and the PR.
+- `export function name()`, not `export const name = () =>`. Assign an `await` before reaching into
+  it, never `(await x).prop`. Name structural types used in a signature rather than inlining them.
 
-Write a comment for: an external system's documented or observed behavior (`setTimeout`
-collapsing above 2^31-1 ms, `RFC 6749 §6`, what axios's Node adapter does with a signal); an
-ordering that is itself the correctness property; a deliberate choice where the obvious code
-would be wrong, naming the rejected alternative in a clause; a pointer to `docs/` or to the
-other backend's twin.
+## Local development
 
-Do **not** write: what the next line does; how an earlier version was wrong; numbers measured
-during one debugging session; anything already stated in the JSDoc above it or in `docs/`.
-
-Specifically:
-
-- **If a comment would narrate a bug, write a test named for the behavior instead.** A test
-  fails when it stops being true; a comment about a past regression drifts silently. Match the
-  existing style: `it("sizes from a stored refresh token when the response omits one")`.
-- **A rationale longer than about four lines belongs in `docs/`** — `docs/concepts.md` if a user
-  needs it, `docs/design-notes.md` if a maintainer does. Leave a one-line pointer in the code.
-- **Replace comments, never stack them.** Do not append a new draft above an existing one. If
-  you are rewriting a comment, delete the one that is there.
-- **Deleting a stale comment is a contribution.** No justification needed beyond the test above.
-- Generous JSDoc on exported API; on internals only a contract that subclasses or callers
-  depend on.
-- Section separators are the one-line `// ---- name` form, not three-line boxes.
-
-## Verifying a change
-
-```bash
-npm test && npm run check && npm run lint && npm run format && npm run sort-imports:check
+```sh
+fnm use && npm ci
+docker run -d --rm -p 6379:6379 redis:7-alpine
+npm run build
+REDIS_URL=redis://localhost:6379 npx vitest run --typecheck
 ```
 
-`npm run build` must also pass. Redis-backed suites skip without a local Redis; CI runs them
-against a real one. Import order is enforced by `scripts/sort-imports.mjs`, so run
-`npm run sort-imports` rather than hand-ordering imports.
+The `dev` skill lists every command and the pre-PR checks; the `test` skill says where a test goes.
 
-Two things that line does not do: `npm test` omits `--typecheck`, so the type-level suite CI
-runs never executes, and without `REDIS_URL` about half the suite never runs. Before pushing,
-load `pre-commit-checks` — it owns the full sequence and the reasons for its order.
+## What not to do
 
-Prettier owns formatting — do not hand-wrap code to a column. Comment prose is not prettier's
-business, so wrap that at 80 columns by hand to match the surrounding files.
+- Don't call a change verified from a run without `REDIS_URL`: about half the suite, including the
+  Redis half of `conformance.test.ts`, never runs, and nothing reports it as skipped.
+- Don't run `npm test` alone before pushing: it omits `--typecheck`, which CI runs.
+- Don't change one backend's semantics without the other.
+- Don't add runtime dependencies without need; each one ships to every consumer and must pass the
+  license check. Core must stay usable without `ioredis`.
+- Don't publish by hand, and don't name a branch `chore/release-…`: that prefix is what the
+  version-plan check skips and what `publish.yml` releases from.

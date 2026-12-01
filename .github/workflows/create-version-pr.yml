@@ -7,7 +7,7 @@ on:
 # One at a time, and never cancelled part-way: a run force-pushes the release
 # branch, and a later run rebuilds it from the newer master.
 concurrency:
-  group: create-release-pr
+  group: create-version-pr
   cancel-in-progress: false
 
 permissions:
@@ -52,7 +52,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         if: steps.plans.outputs.found == 'true'
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       # `nx release` needs no install scripts, and skipping them keeps
@@ -83,7 +83,7 @@ jobs:
             exit 0
           fi
 
-          released=$(node scripts/release-versions.mjs --changed-since origin/master \
+          released=$(node scripts/release-versions.ts --changed-since origin/master \
             | paste -sd '|' - | sed 's/|/ and /g')
           title="chore: release $released"
           echo "title=$title" >> "$GITHUB_OUTPUT"
@@ -105,13 +105,22 @@ jobs:
           {
             echo "## Description"
             echo
-            echo "Applies the version plans pending on \`master\`: bumps each released package, writes its \`CHANGELOG.md\`, deletes the plans and syncs the lockfile. Opened by \`create-release-pr.yml\`, which rebuilds this branch whenever \`master\` gains a plan, so do not push to it by hand."
+            echo "Applies the version plans pending on \`master\`: bumps each released package, writes its \`CHANGELOG.md\`, deletes the plans and syncs the lockfile. Opened by \`create-version-pr.yml\`, which rebuilds this branch whenever \`master\` gains a plan, so do not push to it by hand."
             echo
-            echo "## Version plan"
+            echo "## Changes Made"
+            echo
+            echo "- Each package's \`package.json\` version and \`CHANGELOG.md\`, from the plans this PR deletes."
+            echo "- \`package-lock.json\`, synced to the new versions."
+            echo
+            echo "## Version Plan"
             echo
             echo "None to add — this PR consumes the plans."
             echo
-            echo "## Additional notes"
+            echo "## Testing"
+            echo
+            echo "CI runs on this branch: the workflow that opened the PR starts it."
+            echo
+            echo "## Additional Notes"
             echo
             echo "- **Merging publishes.** \`publish.yml\` publishes every version \`master\` names that is not on npm yet, and tags it."
           } > "$RUNNER_TEMP/body.md"

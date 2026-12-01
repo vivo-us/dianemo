@@ -50,7 +50,7 @@ npm install @dianemo/core
 npm install @dianemo/core @dianemo/backend-redis ioredis
 ```
 
-ESM only, Node 20+. `ioredis` is a peer dependency of the Redis backend because you pass your own
+ESM only, Node 22+. `ioredis` is a peer dependency of the Redis backend because you pass your own
 connection in; two copies in one process would coordinate against different clients.
 
 `@opentelemetry/api` is a direct dependency of core. It is itself dependency-free and no-ops unless
@@ -89,12 +89,23 @@ as-is. **DragonflyDB** refuses some of the backend's scripts by default; see
 ## Quick start
 
 ```ts
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { once } from "node:events";
 import { Redis } from "ioredis";
 import RequestHandler, {
   buildClientName,
   type TokenCredentials,
 } from "@dianemo/core";
 import { redisBackend } from "@dianemo/backend-redis";
+
+// A stand-in for the vendor's API, so this example runs as it stands.
+const acme = createServer((_req, res) => {
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify([{ id: "order-1" }]));
+}).listen(0);
+await once(acme, "listening");
+const acmeUrl = `http://localhost:${(acme.address() as AddressInfo).port}`;
 
 // Template names are typed: declare each one with the credentials it takes.
 declare module "@dianemo/core" {
@@ -103,9 +114,10 @@ declare module "@dianemo/core" {
   }
 }
 
+const redis = new Redis(process.env.REDIS_URL!);
 const handler = new RequestHandler({
   key: process.env.REQUEST_HANDLER_KEY!, // 32+ characters; encrypts stored credentials
-  backend: redisBackend(new Redis(process.env.REDIS_URL!)),
+  backend: redisBackend(redis),
   logger: console, // optional; silent by default
 });
 
@@ -124,16 +136,22 @@ await handler.registerClientTemplate("acme", (creds) => [
 // Credentials arrive separately — from a vault, a database, or env.
 await handler.addTemplateClient("acme", {
   instanceId: "production",
-  baseUrl: "https://api.acme.example",
+  baseUrl: acmeUrl,
   token: process.env.ACME_API_TOKEN!,
 });
 
-const orders = await handler.handleRequest({
+const orders = await handler.handleRequest<{ id: string }[]>({
   clientName: "acme:_:production",
   requestName: "acme.orders.list",
   method: "GET",
   url: "/orders",
 });
+console.log(orders.data);
+
+// Drains the queue and closes the backend's own connection, not yours.
+await handler.stop();
+await redis.quit();
+acme.close();
 ```
 
 `handler.start()` is called automatically on the first request or template call, and is idempotent.
@@ -150,24 +168,24 @@ const handler = new RequestHandler({
   key: process.env.REQUEST_HANDLER_KEY!,
   backend: memoryBackend(), // single process only — see "Choosing a backend"
 });
+await handler.stop();
 ```
 
-> **Plugins and 2.0.** Integrations are published one package per vendor from
-> [dianemo-plugins](https://github.com/vivo-us/dianemo-plugins), but every one released so far is
-> 1.x: it declares a peer of `@dianemo/core ^1.0.0` and a rate-limit shape 2.0 refuses, so none of
-> them works with core 2.0 yet. Nothing waits on them: `registerClientTemplate` plus `handleRequest`,
-> as above, covers any vendor, and
+> **Plugins.** Integrations for FedEx, UPS, Shopify, Stripe, Amazon SP-API and others are
+> published one package per vendor from
+> [dianemo-plugins](https://github.com/vivo-us/dianemo-plugins). Nothing waits on them:
+> `registerClientTemplate` plus `handleRequest`, as above, covers any vendor, and
 > [writing your own plugin](https://github.com/vivo-us/dianemo/blob/master/docs/writing-plugins.md)
 > needs only `@dianemo/core`.
 
 ## Concepts
 
-| Term         | Meaning                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------ |
+| Term         | Meaning                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------- |
 | **Template** | The _shape_ of an integration: rate limits, auth flow, sub-clients. Carries no credentials. |
-| **Client**   | A template plus one set of credentials, named `<template>:<orgId \| _>:<alias>`.           |
-| **Plugin**   | A template plus the request functions that use it, packaged together.                      |
-| **Grant**    | An independently rate-limited credential within a client.                                  |
+| **Client**   | A template plus one set of credentials, named `<template>:<orgId \| _>:<alias>`.            |
+| **Plugin**   | A template plus the request functions that use it, packaged together.                       |
+| **Grant**    | An independently rate-limited credential within a client.                                   |
 
 Templates and credentials are deliberately separate. A template is code you ship; credentials are
 data that arrives at runtime, encrypted into the backend and broadcast to every replica. That
@@ -184,14 +202,29 @@ reaches a `handleRequest` caller as axios's own error, from the last attempt, wh
 answer on `status` rather than `statusCode`:
 
 ```ts
-if (typeof err.statusCode === "number" && typeof err.code === "string") {
-  res
-    .status(err.statusCode)
-    .json({ error: err.code, error_description: err.message });
-} else if (typeof err.status === "number") {
-  res
-    .status(502)
-    .json({ error: "upstream_error", upstream_status: err.status });
+interface HttpError {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+export function toHttpError(err: unknown): HttpError {
+  const { statusCode, code, message, status } = (err ?? {}) as Record<
+    string,
+    unknown
+  >;
+  if (typeof statusCode === "number" && typeof code === "string") {
+    return {
+      status: statusCode,
+      body: { error: code, error_description: message },
+    };
+  }
+  if (typeof status === "number") {
+    return {
+      status: 502,
+      body: { error: "upstream_error", upstream_status: status },
+    };
+  }
+  return { status: 500, body: { error: "internal_error" } };
 }
 ```
 

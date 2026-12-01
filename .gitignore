@@ -11,3 +11,4 @@ coverage/
 .vscode/
 .nx/cache/
 .nx/workspace-data/
+.readme-examples/

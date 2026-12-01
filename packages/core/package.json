@@ -25,14 +25,13 @@
   },
   "files": [
     "dist",
-    "src",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
     "NOTICE"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "npm run clean && tsc -p tsconfig.build.json",
@@ -52,7 +51,7 @@
     "api-client",
     "plugin"
   ],
-  "author": "Aaron Leman",
+  "author": "VIVO",
   "license": "Apache-2.0",
   "dependencies": {
     "@opentelemetry/api": "^1.9.0",
