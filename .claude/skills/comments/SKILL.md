@@ -131,8 +131,7 @@ Directives are not comments in this sense — leave `// eslint-disable-next-line
 `// @ts-expect-error …`, `"use client";` and test tags alone, but give a disable
 or `@ts-expect-error` its reason on the same line.
 
-<!-- project: dianemo's comment rules, moved here from CONTRIBUTING.md. They narrow the rules above
-and win where the two differ. -->
+<!-- project: dianemo's comment rules. They narrow the rules above and win where the two differ. -->
 
 ## In dianemo
 
